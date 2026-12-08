@@ -5,7 +5,8 @@
 export const ICON_CATALOG_FILE = "assets/catalog.json"
 export const PACKAGED_SVG_FILE = "dist/icon-assets.json"
 
-export type IconPack = "lucide" | "tabler"
+export const ICON_PACKS = ["lucide", "tabler", "material-sharp"] as const
+export type IconPack = (typeof ICON_PACKS)[number]
 
 /** Stable public identity; svgFile is relative to the icon pack's archive. */
 export interface IconInfo {
@@ -29,14 +30,15 @@ export function parseIconCatalog(value: unknown, source: string): IconCatalog {
   const catalog: IconCatalog = Object.create(null)
   for (const [name, entryValue] of Object.entries(entries)) {
     const entry = objectRecord(entryValue, `${source}#${name}`)
+    const pack = ICON_PACKS.find((candidate) => candidate === entry.pack)
     if (
-      (entry.pack !== "lucide" && entry.pack !== "tabler") ||
+      pack === undefined ||
       typeof entry.spriteId !== "string" ||
       typeof entry.svgFile !== "string"
     ) {
       throw new Error(`Invalid icon catalog entry ${source}#${name}.`)
     }
-    catalog[name] = { pack: entry.pack, spriteId: entry.spriteId, svgFile: entry.svgFile }
+    catalog[name] = { pack, spriteId: entry.spriteId, svgFile: entry.svgFile }
   }
   return catalog
 }

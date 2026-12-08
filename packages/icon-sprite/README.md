@@ -5,16 +5,16 @@
 <div align="center">
   
 <h1>React Zero Icon Sprite</h1>
-<h2>8,300+ React icons. One production SVG sprite.</h2>
+<h2>10,400+ React icons. One production SVG sprite.</h2>
 
-<legend>Use Lucide and Tabler through one React API.<br/>At build time, ship <b>one SVG sprite</b> containing only the icon geometry your app uses.</legend>
+<legend>Use Lucide, Tabler, and Material Sharp through one React API.<br/>At build time, ship <b>one SVG sprite</b> containing only the icon geometry your app uses.</legend>
 
 <br/>
 
 <table align="center">
   <tr>
     <td align="center" width="33%">
-      <b>8,300+ Icons</b><br/>Lucide + Tabler through one package
+      <b>10,400+ Icons</b><br/>Lucide + Tabler + Material Sharp through one package
     </td>
     <td align="center" width="33%">
       <b>Build-Time Sprite</b><br/>Ship only the icon geometry your app uses
@@ -56,7 +56,7 @@ Most React icon packages make you choose an icon set up front, then ship each ic
 
 React Zero Icon Sprite takes a different approach:
 
-1. **One package:** Lucide and Tabler share one React API, with more icon sets able to join the same catalog over time.
+1. **One package:** Lucide, Tabler, and Material Sharp share one React API.
 2. **Build-time discovery:** `zero-icons` scans your source and finds the icons your app actually uses.
 3. **One production sprite:** Used built-in icons and your custom SVGs are compiled into a single cacheable sprite.
 4. **Small production markup:** Icon components render native `<svg><use /></svg>` references instead of repeating SVG geometry.
@@ -148,6 +148,19 @@ import { IconHeartFilled, IconStarFilled } from "@react-zero-ui/icon-sprite";
 
 Used outline and filled icons share the same production sprite. Filled components are available for Tabler's filled catalog.
 
+### Material Sharp Icons
+
+All 2,137 Sharp icons from [Google Material Icons](https://github.com/google/material-design-icons) use the `Sharp` prefix. Filled artwork follows `currentColor` and supports the same icon props as the other sets.
+
+```tsx
+import { SharpHome, SharpArrowForward } from "@react-zero-ui/icon-sprite";
+
+<SharpHome size={24} className="text-blue-500" />
+<SharpArrowForward size={24} />
+```
+
+Material Sharp assets are licensed under Apache 2.0. Third-party icon licenses are included in `assets/licenses/` in the published package.
+
 ### Custom Icons
 
 Place SVGs anywhere under your app's `public/` directory and pass their root-relative URLs to `<CustomIcon />`:
@@ -221,7 +234,7 @@ At build time:
 
 1. `zero-icons` scans `.js`, `.jsx`, `.ts`, and `.tsx` source with Babel AST traversal
 2. Named imports are resolved across the package-owned icon catalog
-3. Only used built-in icon geometry is selected from Lucide and Tabler
+3. Only used built-in icon geometry is selected from the shared icon catalog
 4. Only custom SVGs referenced through static `<CustomIcon src="..." />` paths are added to that sprite
 5. The final sprite is written to `public/icons.svg`
 6. Production icon wrappers render `<use href="/icons.svg#icon-id" />`

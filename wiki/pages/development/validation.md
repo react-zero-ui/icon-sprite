@@ -20,7 +20,7 @@ Focused tests follow ownership: canonical generation/sync tests live in [package
 
 | Contract | Tests |
 | --- | --- |
-| Canonical upgrades and generated exports | `test-upstream-sync`, `test-component-generation` |
+| Canonical upgrades and generated exports | `test-upstream-sync`, `test-material-sharp`, `test-component-generation` |
 | Input discovery and config | `test-icon-usage`, `test-build-config` |
 | Installed lookup, sprite output, and CLI | `test-packaged-icons`, `test-sprite-sheet` |
 | React props, identities, and import boundaries | `test-react`, `test-sprite-id-match`, `test-react-boundary`, `test-accessibility-props` |
@@ -37,7 +37,7 @@ HTTP checks validate production references against served symbol IDs and reject 
 
 ## Browser parity and limits
 
-Install the matching Playwright engines with `npx playwright install chromium firefox webkit`. Each engine renders [presentation-parity](../../../fixtures/next-app/app/presentation-parity/page.tsx) against production and development servers. Checks compare structure, ARIA defaults/overrides, computed outer-SVG styles, and exact screenshots. Filled cases exercise default paint, text color, fill/stroke overrides, omitted-attribute inheritance, explicit undefined fill, and accessibility alongside existing outline/custom cases. Custom captures wait for the fetched SVG to replace its sprite fallback. Comparisons stay within each engine.
+Install the matching Playwright engines with `npx playwright install chromium firefox webkit`. Each engine renders [presentation-parity](../../../fixtures/next-app/app/presentation-parity/page.tsx) against production and development servers. Checks compare structure, ARIA defaults/overrides, computed outer-SVG styles, and exact screenshots. Filled cases exercise default paint, text color, fill/stroke overrides, omitted-attribute inheritance, explicit undefined fill, and accessibility alongside existing outline/custom cases. Sharp cases cover filled paint, accessibility, and invisible canvas strokes; installed-package checks require the Sharp license, used symbols, and unused-symbol exclusion. Custom captures wait for the fetched SVG to replace its sprite fallback. Comparisons stay within each engine.
 
 Failures write paired PNGs under `test-results/presentation-parity/<browser>/`. Keep screenshots serialized on their shared page for deterministic capture.
 

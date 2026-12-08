@@ -17,6 +17,9 @@ const namespaceImportError = /Namespace icon imports/
 const nestedCustomSvgPattern =
   /<svg x="4" y="4" width="8" height="8" viewBox="0 0 10 10"><path fill="url\(#paint\)" d="M0 0h10v10z"\/><\/svg>/
 const filledHeartSymbolPattern = /<symbol\b[^>]*id="tabler-filled-heart"[^>]*>[\s\S]*?<\/symbol>/
+const sharpArrowSymbolPattern =
+  /<symbol\b[^>]*id="material-sharp-arrow-forward"[^>]*>[\s\S]*?<\/symbol>/
+const pathTagPattern = /<path\b[^>]*>/g
 const transparentCanvasPattern = /<path[^>]*stroke="none"[^>]*fill="none"[^>]*\/>/
 const sourceOutputOverlapError = /CustomIcon source.*sprite output file/
 const regularSvgFileError = /CustomIcon source.*existing regular SVG file/
@@ -151,6 +154,38 @@ test("filled and outline named imports share one sprite and unused filled icons 
   assert.ok(symbol.includes('stroke="inherit"'))
   assert.match(symbol, transparentCanvasPattern)
   assert.ok(symbol.includes('viewBox="0 0 24 24"'))
+})
+
+test("Sharp icons share a deduplicated sprite with existing packs and preserve canvas paint", async (t) => {
+  const root = createProject(t, {
+    "src/view.tsx": `import { ArrowRight, IconHeartFilled, SharpArrowForward as Forward, SharpFavorite, SharpHome, SharpAdd } from "@react-zero-ui/icon-sprite";
+      export const icons = <><ArrowRight/><IconHeartFilled/><Forward/><Forward/><SharpFavorite/><SharpHome/></>;`,
+  })
+  const result = await buildSpriteSheet(root)
+  assert.equal(result.iconCount, 5)
+  assert.deepEqual(result.warnings, [])
+  assert.deepEqual(symbolIds(result.outputFile), [
+    "arrow-right",
+    "material-sharp-arrow-forward",
+    "material-sharp-favorite",
+    "material-sharp-home",
+    "tabler-filled-heart",
+  ])
+  const output = fs.readFileSync(result.outputFile, "utf8")
+  const symbol = output.match(sharpArrowSymbolPattern)?.[0]
+  assert.ok(symbol)
+  const rootTag = symbol.slice(0, symbol.indexOf(">") + 1)
+  for (const attribute of ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin"]) {
+    assert.ok(rootTag.includes(`${attribute}="inherit"`), attribute)
+  }
+  assert.ok(rootTag.includes('viewBox="0 0 24 24"'))
+  const canvasPaths = [...symbol.matchAll(pathTagPattern)]
+    .map(([markup]) => markup)
+    .filter((markup) => markup.includes('fill="none"'))
+  assert.ok(canvasPaths.length > 0)
+  for (const markup of canvasPaths) {
+    assert.ok(markup.includes('stroke="none"'), markup)
+  }
 })
 
 test("custom paths with similar filenames receive distinct IDs", async (t) => {

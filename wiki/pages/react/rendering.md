@@ -24,7 +24,7 @@ Each dimension resolves as explicit width/height, then `size`, then the package 
 
 The [sprite contract](../../../packages/icon-sprite/src/sprite-contract.ts) owns the attribute mappings and shared outline defaults for `fill`, `stroke`, `strokeWidth`, `strokeLinecap`, and `strokeLinejoin`. Each source SVG determines which attributes exist and their values. Development preserves them on the inline SVG; production places the same values on the outer SVG and makes the symbol inherit. User props follow defaults in both paths, including explicit `undefined` or `null`.
 
-Tabler filled roots author `fill="currentColor"` and omit stroke attributes. Their generated production defaults replace the outline defaults completely. Omitted attributes stay absent so SVG defaults and ancestor CSS inheritance match development. A source folder determines export naming only; rendering follows SVG attributes.
+Tabler filled and normalized Material Sharp roots author `fill="currentColor"` and omit stroke attributes. Their generated production defaults replace the outline defaults completely. Omitted attributes stay absent so SVG defaults and ancestor CSS inheritance match development. Transparent Sharp shapes also carry `stroke="none"` to stay invisible under caller stroke overrides. A source folder determines export naming only; rendering follows SVG attributes.
 
 `color` supplies `currentColor`, so text-color CSS classes control outline stroke and filled paint. Explicit `fill` and `stroke` control those properties independently. Authored descendant paint overrides remain effective in both modes. Ref behavior and the React peer range remain unchanged; the package does not emulate upstream-specific React APIs.
 

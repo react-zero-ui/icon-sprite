@@ -19,7 +19,7 @@ const libraryPath = path.join(root, "packages/icon-sprite")
 const npm = process.platform === "win32" ? "npm.cmd" : "npm"
 const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1" }
 const repositoryOnlyPathPattern = /^(src|tests|scripts|node_modules)\//
-const rawArchivePathPattern = /^assets\/(lucide|tabler)\//
+const rawArchivePathPattern = /^assets\/(lucide|tabler|material-sharp)\//
 const browserIconImplementationPattern = /\/icons\.svg#|icon-tabler-|lucide lucide-/
 const spriteSymbolPattern = /<symbol\b[^>]*\bid="([^"]+)"/g
 const spriteReferencePattern = /<use\b[^>]*href="\/icons\.svg#([^"]+)"/g
@@ -59,6 +59,11 @@ const presentationCases = [
   "filled-inherited-stroke",
   "filled-undefined-fill",
   "filled-accessible",
+  "sharp-default",
+  "sharp-text-color",
+  "sharp-fill-over-color",
+  "sharp-stroke",
+  "sharp-accessible",
   "custom-fixed",
   "custom-fixed-again",
   "custom-inherit",
@@ -177,13 +182,17 @@ async function capturePresentation(
       const icon = page.getByTestId(testId)
       assert.equal(
         await icon.getAttribute("aria-hidden"),
-        testId === "accessible" || testId === "filled-accessible" ? "false" : "true"
+        testId === "accessible" || testId.endsWith("-accessible") ? "false" : "true"
       )
-      if (testId === "filled-accessible") {
+      if (testId === "filled-accessible" || testId === "sharp-accessible") {
         assert.equal(await icon.getAttribute("role"), "img")
         assert.equal(await icon.getAttribute("aria-label"), "Favorite")
       }
-      if (testId.startsWith("filled-") && testId !== "filled-stroke") {
+      if (
+        (testId.startsWith("filled-") || testId.startsWith("sharp-")) &&
+        testId !== "filled-stroke" &&
+        testId !== "sharp-stroke"
+      ) {
         const strokeAttributes = await icon.evaluate((element) =>
           ["stroke", "stroke-width", "stroke-linecap", "stroke-linejoin"].map((attribute) =>
             element.getAttribute(attribute)
@@ -197,6 +206,23 @@ async function capturePresentation(
       }
       if (testId === "filled-undefined-fill") {
         assert.equal(await icon.getAttribute("fill"), null)
+      }
+      if (testId === "sharp-stroke" && mode === "development") {
+        const canvasStrokes = await icon
+          .locator('path[fill="none"]')
+          .evaluateAll((paths) => paths.map((element) => getComputedStyle(element).stroke))
+        assert(canvasStrokes.length > 0, "Expected transparent Sharp canvas geometry")
+        assert(
+          canvasStrokes.every((stroke) => stroke === "none"),
+          "Sharp canvas must stay invisible"
+        )
+        const artworkStrokes = await icon
+          .locator('path:not([fill="none"])')
+          .evaluateAll((paths) => paths.map((element) => getComputedStyle(element).stroke))
+        assert(
+          artworkStrokes.includes("rgb(0, 0, 255)"),
+          "Sharp artwork must inherit the caller stroke"
+        )
       }
       const useCount = await icon.locator("use").count()
       assert.equal(
@@ -277,6 +303,21 @@ function assertExpectedPresentation(capture: PresentationCapture): void {
   assert.equal(capture.styles["filled-inherited-stroke"].strokeLinejoin, "bevel")
   assert.equal(capture.styles["filled-undefined-fill"].color, "rgb(0, 0, 255)")
   assert.equal(capture.styles["filled-undefined-fill"].fill, "rgb(255, 0, 0)")
+  assert.equal(capture.styles["sharp-default"].fill, capture.styles["sharp-default"].color)
+  assert.equal(capture.styles["sharp-default"].stroke, "none")
+  assert.equal(capture.styles["sharp-default"].strokeWidth, "1px")
+  assert.equal(capture.styles["sharp-default"].strokeLinecap, "butt")
+  assert.equal(capture.styles["sharp-default"].strokeLinejoin, "miter")
+  assert.equal(capture.styles["sharp-text-color"].fill, capture.styles["sharp-text-color"].color)
+  assert.equal(capture.styles["sharp-text-color"].color, capture.styles["text-color"].color)
+  assert.notEqual(capture.styles["sharp-text-color"].color, "rgb(255, 128, 0)")
+  assert.equal(capture.styles["sharp-fill-over-color"].color, "rgb(0, 0, 255)")
+  assert.equal(capture.styles["sharp-fill-over-color"].fill, "rgb(255, 0, 0)")
+  assert.equal(capture.styles["sharp-stroke"].fill, capture.styles["sharp-stroke"].color)
+  assert.equal(capture.styles["sharp-stroke"].stroke, "rgb(0, 0, 255)")
+  assert.equal(capture.styles["sharp-stroke"].strokeWidth, "4px")
+  assert.equal(capture.styles["sharp-stroke"].strokeLinecap, "square")
+  assert.equal(capture.styles["sharp-stroke"].strokeLinejoin, "bevel")
   assert.equal(capture.styles["custom-inherit"].fill, "rgb(255, 0, 0)")
   assert.equal(capture.styles["custom-current-color"].color, "rgb(0, 0, 255)")
   assert.deepEqual(
@@ -410,9 +451,11 @@ try {
   const lock: PackageLock = JSON.parse(
     await fs.readFile(path.join(root, "package-lock.json"), "utf8")
   )
-  const [packed]: PackedPackage[] = JSON.parse(
+  const packOutput: PackedPackage[] | Record<string, PackedPackage> = JSON.parse(
     run(["pack", "--json", "--ignore-scripts", "--pack-destination", directory], libraryPath)
   )
+  // npm 12 keys pack results by package name; npm 11 returns an array.
+  const [packed] = Object.values(packOutput)
   const packedPaths = packed.files.map((file) => file.path)
   for (const required of [
     "dist/index.js",
@@ -426,6 +469,7 @@ try {
     "dist/icon-assets.json",
     "assets/catalog.json",
     "assets/licenses/lucide.txt",
+    "assets/licenses/material-sharp.txt",
     "assets/licenses/tabler.txt",
   ]) {
     assert(packedPaths.includes(required), `Packed package is missing ${required}`)
@@ -516,6 +560,16 @@ try {
       `Unexpected consumer dependency: ${name}`
     )
   }
+  const runtimeDependencyNames = Object.keys({
+    ...installedManifest.dependencies,
+    ...installedManifest.optionalDependencies,
+    ...installedManifest.peerDependencies,
+  })
+  assert.deepEqual(
+    runtimeDependencyNames.filter((name) => name.startsWith("@mui/")),
+    [],
+    "Published package unexpectedly depends on MUI"
+  )
 
   for (const browserName of browserNames) {
     // biome-ignore lint/performance/noAwaitInLoops: Browser engines are launched serially to keep integration memory use predictable.
@@ -546,6 +600,9 @@ try {
     )
     for (const id of [
       "arrow-right",
+      "material-sharp-arrow-forward",
+      "material-sharp-favorite",
+      "material-sharp-home",
       "tabler-accessible",
       "tabler-filled-heart",
       "tabler-filled-star",
@@ -562,6 +619,7 @@ try {
       "Sprite includes an unreferenced custom SVG"
     )
     assert(!symbols.has("tabler-filled-moon"), "Sprite includes the unused filled moon icon")
+    assert(!symbols.has("material-sharp-add"), "Sprite includes the unused Sharp add icon")
     const comparison = await fetch(`${base}/lucid-react`, { signal: AbortSignal.timeout(30_000) })
     assert.equal(comparison.status, 200)
     assert.match(await comparison.text(), inlinePathPattern)

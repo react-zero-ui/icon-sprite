@@ -6,6 +6,9 @@ import {
   IconCheck,
   IconHeartFilled,
   IconStarFilled,
+  SharpArrowForward,
+  SharpFavorite,
+  SharpHome,
 } from "@react-zero-ui/icon-sprite"
 
 const iconProps = { size: 64 } as const
@@ -79,6 +82,31 @@ export default function PresentationParity() {
         aria-hidden={false}
         aria-label="Favorite"
         data-testid="filled-accessible"
+        role="img"
+        {...iconProps}
+      />
+      <SharpArrowForward data-testid="sharp-default" {...iconProps} />
+      <span style={{ color: "rgb(255, 128, 0)" }}>
+        <SharpHome className="text-black" data-testid="sharp-text-color" {...iconProps} />
+      </span>
+      <SharpHome
+        color="rgb(0, 0, 255)"
+        data-testid="sharp-fill-over-color"
+        fill="rgb(255, 0, 0)"
+        {...iconProps}
+      />
+      <SharpArrowForward
+        data-testid="sharp-stroke"
+        stroke="rgb(0, 0, 255)"
+        strokeLinecap="square"
+        strokeLinejoin="bevel"
+        strokeWidth={4}
+        {...iconProps}
+      />
+      <SharpFavorite
+        aria-hidden={false}
+        aria-label="Favorite"
+        data-testid="sharp-accessible"
         role="img"
         {...iconProps}
       />

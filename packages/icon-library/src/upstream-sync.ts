@@ -2,26 +2,24 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import type {
-  IconCatalog,
-  IconInfo,
-  IconPack,
-} from "../../icon-sprite/src/build/icon-data-format.ts"
+import type { IconCatalog, IconInfo } from "../../icon-sprite/src/build/icon-data-format.ts"
 import { readCanonicalCatalog, writeCanonicalCatalog } from "./catalog.ts"
 import { validateUpstreamIcon } from "./upstream-validation.ts"
+
+type NpmIconPack = "lucide" | "tabler"
 
 interface UpstreamPack {
   archiveDirectory: string
   iconDirectories: Record<string, string>
   licenseFile: string
-  pack: IconPack
+  pack: NpmIconPack
 
   reactPackage: string
 }
 
 export interface UpstreamSyncResult {
   added: number
-  copied: Record<IconPack, number>
+  copied: Record<NpmIconPack, number>
   retained: number
   skippedCollisions: number
 }
@@ -75,7 +73,7 @@ function readUpstreamSvgs(pack: UpstreamPack): Map<string, string> {
   return svgs
 }
 
-function readCanonicalNames(packageName: string, pack: IconPack): Map<string, string> {
+function readCanonicalNames(packageName: string, pack: NpmIconPack): Map<string, string> {
   const packageFile = require.resolve(`${packageName}/package.json`)
   const metadata: { types?: string; typings?: string } = JSON.parse(
     readFileSync(packageFile, "utf8")
@@ -102,7 +100,7 @@ function readCanonicalNames(packageName: string, pack: IconPack): Map<string, st
   return names
 }
 
-function currentIconInfo(pack: IconPack, svgFile: string): IconInfo {
+function currentIconInfo(pack: NpmIconPack, svgFile: string): IconInfo {
   const svgId = svgFile.slice(0, -4).replaceAll("/", "-")
   return {
     pack,
@@ -111,7 +109,7 @@ function currentIconInfo(pack: IconPack, svgFile: string): IconInfo {
   }
 }
 
-function derivedComponentName(pack: IconPack, svgFile: string): string {
+function derivedComponentName(pack: NpmIconPack, svgFile: string): string {
   const name = svgFile
     .slice(0, -4)
     .split("-")
@@ -192,7 +190,7 @@ export function syncUpstreamIcons(directory = packageDirectory): UpstreamSyncRes
   const retained = Object.keys(catalog).length
   let added = 0
   let skippedCollisions = 0
-  const copied: Record<IconPack, number> = { lucide: 0, tabler: 0 }
+  const copied: Record<NpmIconPack, number> = { lucide: 0, tabler: 0 }
   const licenses = path.join(directory, "assets/licenses")
   const writes = new Map<string, string>()
 

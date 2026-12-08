@@ -1,7 +1,11 @@
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { ICON_CATALOG_FILE, type IconInfo } from "../../icon-sprite/src/build/icon-data-format.ts"
+import {
+  ICON_CATALOG_FILE,
+  ICON_PACKS,
+  type IconInfo,
+} from "../../icon-sprite/src/build/icon-data-format.ts"
 import { BUILT_IN_PRESENTATION_DEFAULTS } from "../../icon-sprite/src/sprite-contract.ts"
 import { readCanonicalCatalog, readCanonicalSvg, writePackagedIconData } from "./catalog.ts"
 import { validateUpstreamIcon } from "./upstream-validation.ts"
@@ -106,7 +110,7 @@ function copyPackageAssets(outputDirectory: string): void {
     path.join(libraryDirectory, ICON_CATALOG_FILE),
     path.join(outputDirectory, ICON_CATALOG_FILE)
   )
-  for (const pack of ["lucide", "tabler"]) {
+  for (const pack of ICON_PACKS) {
     copyFileSync(
       path.join(libraryDirectory, "assets/licenses", `${pack}.txt`),
       path.join(licenses, `${pack}.txt`)

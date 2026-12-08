@@ -36,6 +36,9 @@ test("every public icon renders the catalog's production symbol", async (t) => {
     const attributes = Object.fromEntries(
       [...sourceRoot.matchAll(rootAttributePattern)].map(([, key, value]) => [key, value])
     )
+    if (pack === "material-sharp") {
+      assert.equal(attributes.fill, "currentColor", name)
+    }
     for (const [prop, attribute] of Object.entries(presentationAttributes)) {
       assert.equal(
         element.props[prop],
@@ -55,7 +58,7 @@ test("compiled React icon wrappers preserve production props and development dim
       process.env.NODE_ENV = previousEnvironment
     }
   })
-  const names = ["ArrowDownAZ", "IconAB2", "IconHeartFilled", "IconStarFilled"]
+  const names = ["ArrowDownAZ", "IconAB2", "IconHeartFilled", "IconStarFilled", "SharpArrowForward"]
   const modules = await Promise.all(names.map((name) => import(`../dist/icons/${name}.js`)))
   for (const [index, name] of names.entries()) {
     const Icon = modules[index][name]
@@ -68,7 +71,10 @@ test("compiled React icon wrappers preserve production props and development dim
     assert.equal(production.props.height, 0)
     assert.equal(production.props["aria-label"], "example")
     assert.equal(production.props.onClick, onClick)
-    assert.equal(production.props.strokeWidth, name.endsWith("Filled") ? undefined : "2")
+    assert.equal(
+      production.props.strokeWidth,
+      name.endsWith("Filled") || name.startsWith("Sharp") ? undefined : "2"
+    )
     assert.equal(production.props.children.props.href, `/icons.svg#${mapping[name].spriteId}`)
     assert.equal(Icon({ strokeWidth: 4 }).props.strokeWidth, 4)
     for (const environment of ["development", "test"]) {
@@ -128,7 +134,7 @@ test("built-in presentation props match between development and production", asy
       process.env.NODE_ENV = previousEnvironment
     }
   })
-  const names = ["ArrowDownAZ", "IconAB2", "IconHeartFilled", "IconStarFilled"]
+  const names = ["ArrowDownAZ", "IconAB2", "IconHeartFilled", "IconStarFilled", "SharpArrowForward"]
   const modules = await Promise.all(names.map((name) => import(`../dist/icons/${name}.js`)))
   const cases = [
     {},
@@ -197,6 +203,63 @@ test("filled development geometry preserves transparent child paint and caller a
     assert.equal(production.props[prop], value)
   }
   assert.equal(IconHeartFilled({}).props["aria-hidden"], "true")
+})
+
+test("Sharp wrappers keep filled defaults, canvas paint, and explicit caller props", async (t) => {
+  const previous = process.env.NODE_ENV
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.NODE_ENV
+    } else {
+      process.env.NODE_ENV = previous
+    }
+  })
+  const { SharpArrowForward, SharpFavorite, SharpHome } = await import("../dist/index.js")
+  const icons = {
+    "material-sharp-arrow-forward": SharpArrowForward,
+    "material-sharp-favorite": SharpFavorite,
+    "material-sharp-home": SharpHome,
+  }
+  // The unused candidate in the sprite tests must be a real packaged icon.
+  assert.equal(mapping.SharpAdd?.spriteId, "material-sharp-add")
+  const props = Object.freeze({
+    "aria-hidden": false,
+    "aria-label": "Example",
+    className: "text-red-500",
+    color: "blue",
+    fill: "red",
+    role: "img",
+    stroke: "green",
+    strokeWidth: 4,
+  })
+  for (const [id, Icon] of Object.entries(icons)) {
+    for (const environment of ["development", "production"]) {
+      process.env.NODE_ENV = environment
+      const wrapper = Icon({})
+      const defaults = wrapper.type === "svg" ? wrapper : wrapper.type(wrapper.props)
+      assert.equal(defaults.props.fill, "currentColor", id)
+      assert.equal(defaults.props["aria-hidden"], "true", id)
+      for (const prop of ["stroke", "strokeWidth", "strokeLinecap", "strokeLinejoin"]) {
+        assert.equal(Object.hasOwn(defaults.props, prop), false, `${id}: ${prop}`)
+      }
+      const overridden = Icon(props)
+      const svg = overridden.type === "svg" ? overridden : overridden.type(overridden.props)
+      for (const [prop, value] of Object.entries(props)) {
+        assert.equal(svg.props[prop], value, `${id}: ${prop}`)
+      }
+      if (environment === "production") {
+        assert.equal(svg.props.children.props.href, `/icons.svg#${id}`)
+      }
+    }
+  }
+  process.env.NODE_ENV = "development"
+  const wrapper = SharpArrowForward(props)
+  const development = wrapper.type(wrapper.props)
+  const canvasPaths = development.props.children.filter(
+    (child) => child.type === "path" && child.props.fill === "none"
+  )
+  assert.ok(canvasPaths.length > 0)
+  assert.ok(canvasPaths.every((canvas) => canvas.props.stroke === "none"))
 })
 
 test("renamed Tabler icons retain published export names and sprite IDs", async () => {
