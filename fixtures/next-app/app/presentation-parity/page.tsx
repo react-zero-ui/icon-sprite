@@ -4,6 +4,7 @@ import {
   Circle,
   CustomIcon,
   IconCheck,
+  IconCircle,
   IconHeartFilled,
   IconStarFilled,
   SharpAccessible,
@@ -125,6 +126,46 @@ export default function PresentationParity() {
       />
       <SharpAddChartLegacy data-testid="sharp-legacy" {...iconProps} />
       <SharpJoinFull data-testid="sharp-ellipse" {...iconProps} />
+      <Circle
+        className="fill-[#ff0000] stroke-[#0000ff] stroke-[3]"
+        data-testid="tailwind-lucide"
+        fill="lime"
+        stroke="orange"
+        strokeWidth={1}
+        {...iconProps}
+      />
+      <IconCircle
+        className="fill-[#ff0000] stroke-[#0000ff] stroke-[3]"
+        data-testid="tailwind-tabler-outline"
+        {...iconProps}
+      />
+      <IconHeartFilled
+        className="fill-[#ff0000] stroke-[#0000ff] stroke-[3]"
+        data-testid="tailwind-tabler-filled"
+        {...iconProps}
+      />
+      <SharpHome
+        className="fill-[#ff0000] stroke-[#0000ff] stroke-[3]"
+        data-testid="tailwind-sharp"
+        {...iconProps}
+      />
+      <SharpFavorite
+        className="fill-current stroke-current stroke-4 text-[#00ff00]"
+        data-testid="tailwind-current-color"
+        {...iconProps}
+      />
+      <CustomIcon
+        className="fill-[#ff0000] stroke-[#0000ff] stroke-[3]"
+        data-testid="custom-tailwind"
+        {...iconProps}
+        src="/brand-icons/parity-inherit.svg"
+      />
+      <CustomIcon
+        className="fill-[#ff0000] stroke-[#0000ff] stroke-[3]"
+        data-testid="custom-tailwind-fixed"
+        {...iconProps}
+        src="/brand-icons/parity-fixed.svg"
+      />
       <CustomIcon
         color="orange"
         data-testid="custom-fixed"

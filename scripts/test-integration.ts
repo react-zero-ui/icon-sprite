@@ -73,6 +73,13 @@ const presentationCases = [
   "sharp-complex-stroke",
   "sharp-legacy",
   "sharp-ellipse",
+  "tailwind-lucide",
+  "tailwind-tabler-outline",
+  "tailwind-tabler-filled",
+  "tailwind-sharp",
+  "tailwind-current-color",
+  "custom-tailwind",
+  "custom-tailwind-fixed",
   "custom-fixed",
   "custom-fixed-again",
   "custom-inherit",
@@ -431,12 +438,36 @@ function assertExpectedPresentation(capture: PresentationCapture): void {
   assert.equal(capture.styles["sharp-stroke"].strokeWidth, "4px")
   assert.equal(capture.styles["sharp-stroke"].strokeLinecap, "square")
   assert.equal(capture.styles["sharp-stroke"].strokeLinejoin, "bevel")
+  for (const testId of [
+    "tailwind-lucide",
+    "tailwind-tabler-outline",
+    "tailwind-tabler-filled",
+    "tailwind-sharp",
+    "custom-tailwind",
+    "custom-tailwind-fixed",
+  ]) {
+    assert.equal(capture.styles[testId].fill, "rgb(255, 0, 0)", `${testId}: Tailwind fill`)
+    assert.equal(capture.styles[testId].stroke, "rgb(0, 0, 255)", `${testId}: Tailwind stroke`)
+    assert.equal(capture.styles[testId].strokeWidth, "3px", `${testId}: Tailwind stroke width`)
+  }
+  const currentColor = capture.styles["tailwind-current-color"]
+  assert.equal(currentColor.color, "rgb(0, 255, 0)")
+  assert.equal(currentColor.fill, currentColor.color)
+  assert.equal(currentColor.stroke, currentColor.color)
+  assert.equal(currentColor.strokeWidth, "4px")
   assert.equal(capture.styles["custom-inherit"].fill, "rgb(255, 0, 0)")
   assert.equal(capture.styles["custom-current-color"].color, "rgb(0, 0, 255)")
   assert.deepEqual(
     capture.screenshots.get("custom-fixed"),
     capture.screenshots.get("custom-fixed-again"),
     "Authored fixed paint must remain unchanged by caller color/fill/stroke props"
+  )
+  const fixed = capture.screenshots.get("custom-fixed")
+  const tailwindFixed = capture.screenshots.get("custom-tailwind-fixed")
+  assert(fixed && tailwindFixed, "Missing fixed-paint custom screenshots")
+  assert(
+    screenshotsMatch(fixed, tailwindFixed),
+    "Tailwind utilities must preserve authored fixed paint"
   )
 }
 
