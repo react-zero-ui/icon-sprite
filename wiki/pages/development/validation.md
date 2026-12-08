@@ -6,6 +6,8 @@ paths:
   - packages/icon-sprite/tests/
   - scripts/test-integration.ts
   - fixtures/next-app/app/presentation-parity/page.tsx
+  - fixtures/next-app/app/client-icons/page.tsx
+  - fixtures/next-app/package.json
   - fixtures/next-app/next.config.ts
   - .github/workflows/check.yml
 ---
@@ -33,14 +35,14 @@ Focused tests follow ownership: canonical generation/sync tests live in [package
 
 Direct fixture dependencies follow root-lock versions; transitive versions resolve during installation and can vary from `npm ci`. The harness needs registry access and loopback listeners. Preserve its ownership of temporary servers, process groups, and cleanup when extending it.
 
-HTTP checks validate production references against served symbol IDs and reject inline paths on sprite routes. Custom references must resolve to `customIconId(src)` symbols for used public SVGs, with unused files absent. Development checks require inline geometry fetched from the source URL. Client chunks are scanned for leaked icon implementations on the Server Component fixture.
+HTTP checks validate production references against served symbol IDs and reject inline paths on sprite routes. Custom references must resolve to `customIconId(src)` symbols for used public SVGs, with unused files absent. Development checks require inline geometry fetched from the source URL. Production checks inspect browser scripts loaded by each Server Component sprite route, plus the full client chunk tree for used and unused Sharp IDs and leaked development geometry.
 
 ## Browser parity and limits
 
-Install the matching Playwright engines with `npx playwright install chromium firefox webkit`. Each engine renders [presentation-parity](../../../fixtures/next-app/app/presentation-parity/page.tsx) against production and development servers. Checks compare structure, ARIA defaults/overrides, computed outer-SVG styles, and exact screenshots. Filled cases exercise default paint, text color, fill/stroke overrides, omitted-attribute inheritance, explicit undefined fill, and accessibility alongside existing outline/custom cases. Sharp cases cover filled paint, accessibility, and invisible canvas strokes; installed-package checks require the Sharp license, used symbols, and unused-symbol exclusion. Custom captures wait for the fetched SVG to replace its sprite fallback. Comparisons stay within each engine.
+Install the matching Playwright engines with `npx playwright install chromium firefox webkit`. Each engine renders [presentation-parity](../../../fixtures/next-app/app/presentation-parity/page.tsx) against production and development servers. Checks compare structure, ARIA defaults/overrides, computed outer-SVG styles, and decoded screenshot pixels. Integer-aligned grid cells avoid fractional viewport rounding; screenshot dimensions must match, with at most two intensity levels of difference per RGBA channel. Filled cases exercise default paint, text color, fill/stroke overrides, omitted-attribute inheritance, explicit undefined fill, and accessibility alongside existing outline/custom cases. Sharp cases cover filled paint, accessibility, nested groups, rectangles, polygons, circles, ellipses, distinct legacy assets, and invisible canvas strokes. The [client fixture](../../../fixtures/next-app/app/client-icons/page.tsx) switches between Sharp icons after hydration and verifies symbol identity, nonzero geometry, dimensions, color, and accessibility in both modes. Custom captures wait for the fetched SVG to replace its sprite fallback. Comparisons stay within each engine.
 
 Failures write paired PNGs under `test-results/presentation-parity/<browser>/`. Keep screenshots serialized on their shared page for deterministic capture.
 
-Coverage includes external `<use>` visual behavior in Chromium, Firefox, and WebKit plus initial custom payload loading. The nested-viewport fixture uses solid paint; unit tests separately verify preservation of local SVG definitions. External gradients have a known [custom rendering limit](../react/custom-icons.md#authored-presentation-and-trust) in the tested WebKit engine. Arbitrary SVGs/props, every browser version, cache refresh/remount behavior, and accessibility-tree semantics need separate evidence. Client-code absence has a regression check; byte-size thresholds do not.
+Coverage includes external `<use>` visual behavior in Chromium, Firefox, and WebKit plus initial custom payload loading. The nested-viewport fixture uses solid paint; unit tests separately verify preservation of local SVG definitions. External gradients have a known [custom rendering limit](../react/custom-icons.md#authored-presentation-and-trust) in the tested WebKit engine. Vite and other bundlers, every SVG/prop combination, cache refresh/remount behavior, and accessibility-tree semantics need separate evidence. Bundle isolation has regression checks; byte-size thresholds do not.
 
 The [check workflow](../../../.github/workflows/check.yml) runs `check`, installs engines with system dependencies, then runs the harness. Release-specific requirements belong to [publishing](publishing.md#release-gate).

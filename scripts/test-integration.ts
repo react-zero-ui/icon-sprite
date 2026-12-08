@@ -9,9 +9,11 @@ import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 // biome-ignore lint/performance/noNamespaceImport: Playwright re-exports browser types through playwright-core; this Node-only harness is never bundled.
 import * as playwright from "playwright"
+import { PNG } from "pngjs"
 import { customIconId } from "../packages/icon-sprite/src/sprite-contract.ts"
 
 type Browser = Awaited<ReturnType<typeof playwright.chromium.launch>>
+type Page = playwright.Page
 
 const root = fileURLToPath(new URL("../", import.meta.url))
 const fixturePath = path.join(root, "fixtures/next-app")
@@ -21,6 +23,8 @@ const env = { ...process.env, NEXT_TELEMETRY_DISABLED: "1" }
 const repositoryOnlyPathPattern = /^(src|tests|scripts|node_modules)\//
 const rawArchivePathPattern = /^assets\/(lucide|tabler|material-sharp)\//
 const browserIconImplementationPattern = /\/icons\.svg#|icon-tabler-|lucide lucide-/
+const unusedSharpImplementationPattern = /["']material-sharp-add["']/
+const clientSharpGeometryPattern = /M12,7c-2\.76,0-5,2\.24-5,5|M12,3c-4\.97,0-9,4\.03-9,9/
 const spriteSymbolPattern = /<symbol\b[^>]*\bid="([^"]+)"/g
 const spriteReferencePattern = /<use\b[^>]*href="\/icons\.svg#([^"]+)"/g
 const inlinePathPattern = /<path\b/
@@ -35,6 +39,7 @@ const customSources = [
   "/brand-icons/parity-nested.svg",
 ] as const
 const unusedCustomSource = "/brand-icons/unused-custom.svg"
+const serverSpriteRoutes = ["/", "/zero-icon-sprite", "/presentation-parity"] as const
 const browserNames = ["chromium", "firefox", "webkit"] as const
 type BrowserName = (typeof browserNames)[number]
 const browserLaunchers: Record<BrowserName, () => Promise<Browser>> = {
@@ -64,6 +69,10 @@ const presentationCases = [
   "sharp-fill-over-color",
   "sharp-stroke",
   "sharp-accessible",
+  "sharp-circle",
+  "sharp-complex-stroke",
+  "sharp-legacy",
+  "sharp-ellipse",
   "custom-fixed",
   "custom-fixed-again",
   "custom-inherit",
@@ -142,6 +151,94 @@ async function readJavaScriptTree(rootDirectory: string): Promise<string> {
   return (await Promise.all(files.map((file) => fs.readFile(file, "utf8")))).join("\n")
 }
 
+async function readPageJavaScript(page: Page): Promise<string> {
+  const urls = await page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .map((entry) => entry.name)
+      .filter((url) => new URL(url).pathname.endsWith(".js"))
+  )
+  assert(urls.length > 0, "Expected browser JavaScript resources")
+  return (
+    await Promise.all(
+      [...new Set(urls)].map(async (url) => {
+        const response = await fetch(url, { signal: AbortSignal.timeout(10_000) })
+        assert(response.ok, `Could not read browser script: ${url}`)
+        return response.text()
+      })
+    )
+  ).join("\n")
+}
+
+async function verifyServerRouteBoundary(browser: Browser, base: string): Promise<void> {
+  const page = await browser.newPage()
+  try {
+    for (const route of serverSpriteRoutes) {
+      // biome-ignore lint/performance/noAwaitInLoops: Navigation and resource capture share one page.
+      await page.goto(`${base}${route}`, { waitUntil: "load" })
+      const javascript = await readPageJavaScript(page)
+      assert.doesNotMatch(
+        javascript,
+        browserIconImplementationPattern,
+        `${route}: Server Component icons leaked into browser JavaScript`
+      )
+    }
+  } finally {
+    await page.close()
+  }
+}
+
+async function verifyClientIcons(
+  browser: Browser,
+  base: string,
+  mode: "production" | "development"
+): Promise<void> {
+  const page = await browser.newPage()
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  try {
+    await page.goto(`${base}/client-icons`, { waitUntil: "load" })
+    const verify = async (dark: boolean) => {
+      await page.waitForFunction(
+        ({ dark: active, mode: renderingMode }) => {
+          const icon = document.querySelector('[data-testid="client-sharp"]')
+          if (!(icon instanceof SVGGraphicsElement)) {
+            return false
+          }
+          const label = active ? "Dark mode" : "Light mode"
+          const size = active ? "48" : "32"
+          const color = active ? "rgb(0, 128, 255)" : "rgb(255, 128, 0)"
+          const use = icon.querySelector("use")
+          const artwork =
+            renderingMode === "production"
+              ? use?.getAttribute("href") ===
+                `/icons.svg#material-sharp-${active ? "dark" : "light"}-mode`
+              : !use && Boolean(icon.querySelector("path"))
+          const box = icon.getBBox()
+          return (
+            artwork &&
+            box.width > 0 &&
+            box.height > 0 &&
+            icon.getAttribute("aria-label") === label &&
+            icon.getAttribute("width") === size &&
+            icon.getAttribute("height") === size &&
+            getComputedStyle(icon).fill === color
+          )
+        },
+        { dark, mode }
+      )
+    }
+    await verify(false)
+    await page.getByTestId("toggle-sharp").click()
+    await verify(true)
+    await page.getByTestId("toggle-sharp").click()
+    await verify(false)
+    assert.deepEqual(errors, [], `${mode}: client icon page reported runtime errors`)
+  } finally {
+    await page.close()
+  }
+}
+
 async function capturePresentation(
   browserInstance: Browser,
   base: string,
@@ -191,7 +288,8 @@ async function capturePresentation(
       if (
         (testId.startsWith("filled-") || testId.startsWith("sharp-")) &&
         testId !== "filled-stroke" &&
-        testId !== "sharp-stroke"
+        testId !== "sharp-stroke" &&
+        testId !== "sharp-complex-stroke"
       ) {
         const strokeAttributes = await icon.evaluate((element) =>
           ["stroke", "stroke-width", "stroke-linecap", "stroke-linejoin"].map((attribute) =>
@@ -207,9 +305,12 @@ async function capturePresentation(
       if (testId === "filled-undefined-fill") {
         assert.equal(await icon.getAttribute("fill"), null)
       }
-      if (testId === "sharp-stroke" && mode === "development") {
+      if (
+        (testId === "sharp-stroke" || testId === "sharp-complex-stroke") &&
+        mode === "development"
+      ) {
         const canvasStrokes = await icon
-          .locator('path[fill="none"]')
+          .locator('[fill="none"]')
           .evaluateAll((paths) => paths.map((element) => getComputedStyle(element).stroke))
         assert(canvasStrokes.length > 0, "Expected transparent Sharp canvas geometry")
         assert(
@@ -217,12 +318,24 @@ async function capturePresentation(
           "Sharp canvas must stay invisible"
         )
         const artworkStrokes = await icon
-          .locator('path:not([fill="none"])')
+          .locator('path:not([fill="none"]), polygon:not([fill="none"]), rect:not([fill="none"])')
           .evaluateAll((paths) => paths.map((element) => getComputedStyle(element).stroke))
         assert(
           artworkStrokes.includes("rgb(0, 0, 255)"),
           "Sharp artwork must inherit the caller stroke"
         )
+      }
+      if (mode === "development") {
+        const shapes: Partial<Record<(typeof presentationCases)[number], string>> = {
+          "sharp-circle": "circle",
+          "sharp-complex-stroke": "g polygon",
+          "sharp-legacy": "g path",
+          "sharp-ellipse": "ellipse",
+        }
+        const shape = shapes[testId]
+        if (shape) {
+          assert((await icon.locator(shape).count()) > 0, `${testId}: expected ${shape} geometry`)
+        }
       }
       const useCount = await icon.locator("use").count()
       assert.equal(
@@ -327,6 +440,21 @@ function assertExpectedPresentation(capture: PresentationCapture): void {
   )
 }
 
+// PNG encoders and SVG rasterizers can round the same edge to adjacent color levels.
+// Compare decoded pixels and keep geometry, dimensions, and computed styles strict.
+function screenshotsMatch(left: Buffer, right: Buffer): boolean {
+  if (left.equals(right)) {
+    return true
+  }
+  const a = PNG.sync.read(left)
+  const b = PNG.sync.read(right)
+  return (
+    a.width === b.width &&
+    a.height === b.height &&
+    a.data.every((channel, index) => Math.abs(channel - b.data[index]) <= 2)
+  )
+}
+
 async function assertPresentationParity(
   browserName: BrowserName,
   production: PresentationCapture,
@@ -345,7 +473,7 @@ async function assertPresentationParity(
     const productionScreenshot = production.screenshots.get(testId)
     const developmentScreenshot = development.screenshots.get(testId)
     assert(productionScreenshot && developmentScreenshot, `Missing screenshot for ${testId}`)
-    return !productionScreenshot.equals(developmentScreenshot)
+    return !screenshotsMatch(productionScreenshot, developmentScreenshot)
   })
   if (!mismatch) {
     return
@@ -530,10 +658,17 @@ try {
   console.log("Building the production fixture and sprite...")
   run(["run", "build"], directory)
   const browserJavaScript = await readJavaScriptTree(path.join(directory, ".next/static/chunks"))
+  assert(browserJavaScript.includes("material-sharp-light-mode"), "Missing light mode client icon")
+  assert(browserJavaScript.includes("material-sharp-dark-mode"), "Missing dark mode client icon")
   assert.doesNotMatch(
     browserJavaScript,
-    browserIconImplementationPattern,
-    "Server Component icon implementations unexpectedly leaked into production client JavaScript"
+    unusedSharpImplementationPattern,
+    "Unused Sharp icon leaked into client JavaScript"
+  )
+  assert.doesNotMatch(
+    browserJavaScript,
+    clientSharpGeometryPattern,
+    "Development Sharp geometry leaked into production client JavaScript"
   )
   assert.equal(
     (
@@ -582,7 +717,7 @@ try {
     const sprite = await spriteResponse.text()
     const symbols = new Set([...sprite.matchAll(spriteSymbolPattern)].map((match) => match[1]))
     await finishAll(
-      ["/", "/zero-icon-sprite", "/presentation-parity"].map(async (route) => {
+      [...serverSpriteRoutes, "/client-icons"].map(async (route) => {
         const response = await fetch(`${base}${route}`, { signal: AbortSignal.timeout(30_000) })
         assert.equal(response.status, 200)
         const html = await response.text()
@@ -603,6 +738,12 @@ try {
       "material-sharp-arrow-forward",
       "material-sharp-favorite",
       "material-sharp-home",
+      "material-sharp-accessible",
+      "material-sharp-add-chart",
+      "material-sharp-addchart",
+      "material-sharp-join-full",
+      "material-sharp-light-mode",
+      "material-sharp-dark-mode",
       "tabler-accessible",
       "tabler-filled-heart",
       "tabler-filled-star",
@@ -620,6 +761,9 @@ try {
     )
     assert(!symbols.has("tabler-filled-moon"), "Sprite includes the unused filled moon icon")
     assert(!symbols.has("material-sharp-add"), "Sprite includes the unused Sharp add icon")
+    const chromium = browsers.get("chromium")
+    assert(chromium, "Missing Chromium browser")
+    await verifyServerRouteBoundary(chromium, base)
     const comparison = await fetch(`${base}/lucid-react`, { signal: AbortSignal.timeout(30_000) })
     assert.equal(comparison.status, 200)
     assert.match(await comparison.text(), inlinePathPattern)
@@ -629,6 +773,7 @@ try {
       // biome-ignore lint/performance/noAwaitInLoops: Captures are serialized across engines to avoid concurrent screenshot variance and excess memory.
       const presentation = await capturePresentation(browser, base, "production")
       productionPresentations.set(browserName, presentation)
+      await verifyClientIcons(browser, base, "production")
     }
   })
   await verifyServer(directory, "dev", async (base) => {
@@ -649,10 +794,11 @@ try {
       // biome-ignore lint/performance/noAwaitInLoops: Captures are serialized across engines to avoid concurrent screenshot variance and excess memory.
       const developmentPresentation = await capturePresentation(browser, base, "development")
       await assertPresentationParity(browserName, productionPresentation, developmentPresentation)
+      await verifyClientIcons(browser, base, "development")
     }
   })
   console.log(
-    "Passed: package contents, isolated install, production build, served sprite symbols, development rendering, and Chromium/Firefox/WebKit presentation parity."
+    "Passed: package contents, isolated install, production build, served sprite symbols, client hydration, server/client bundle isolation, and Chromium/Firefox/WebKit presentation parity."
   )
 } finally {
   await Promise.all([...browsers.values()].map((browser) => browser.close()))

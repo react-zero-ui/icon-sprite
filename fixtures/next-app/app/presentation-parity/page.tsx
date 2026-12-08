@@ -6,9 +6,13 @@ import {
   IconCheck,
   IconHeartFilled,
   IconStarFilled,
+  SharpAccessible,
+  SharpAddChart,
+  SharpAddChartLegacy,
   SharpArrowForward,
   SharpFavorite,
   SharpHome,
+  SharpJoinFull,
 } from "@react-zero-ui/icon-sprite"
 
 const iconProps = { size: 64 } as const
@@ -17,9 +21,11 @@ export default function PresentationParity() {
   return (
     <main
       style={{
+        alignContent: "center",
         alignItems: "center",
         display: "grid",
         gap: 24,
+        gridAutoRows: "64px",
         gridTemplateColumns: "repeat(4, 64px)",
         justifyContent: "center",
         minHeight: "100vh",
@@ -110,6 +116,15 @@ export default function PresentationParity() {
         role="img"
         {...iconProps}
       />
+      <SharpAccessible data-testid="sharp-circle" {...iconProps} />
+      <SharpAddChart
+        data-testid="sharp-complex-stroke"
+        stroke="rgb(0, 0, 255)"
+        strokeWidth={2}
+        {...iconProps}
+      />
+      <SharpAddChartLegacy data-testid="sharp-legacy" {...iconProps} />
+      <SharpJoinFull data-testid="sharp-ellipse" {...iconProps} />
       <CustomIcon
         color="orange"
         data-testid="custom-fixed"
