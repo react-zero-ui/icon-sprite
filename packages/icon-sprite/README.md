@@ -179,6 +179,14 @@ Place SVGs anywhere under your app's `public/` directory and pass their root-rel
 
 The required `src` prop replaces `name`. The build includes **only referenced SVGs**. Write `src` as an inline string, such as `src="/brand/logo.svg"` or `src={"/brand/logo.svg"}`, after any JSX spreads. Variables, computed expressions, remote URLs, and symlinks are unsupported. Missing files and paths targeting the generated sprite fail the build.
 
+#### Supported SVG inputs
+
+Use **trusted, well-formed UTF-8 SVG files** with a single, unprefixed `<svg>` root. Include a `viewBox` so the artwork scales with the icon. The build checks for common markup errors but does not fully validate XML or sanitize uploads. A malformed file can break the entire sprite.
+
+- Quote attribute values and declare any namespace prefixes you use. XML declarations and comments are allowed. Avoid custom entities defined in a DTD.
+- The build turns the outer `<svg>` into a `<symbol>` with a path-based ID. The React component controls width and height. Nested SVGs, local definitions, and authored colors are preserved. Use `currentColor` for paint that should follow the icon's text color.
+- Give internal IDs unique names across **all** your SVGs. For example, use `id="brand-gradient"` with `fill="url(#brand-gradient)"`. The build keeps these IDs and references unchanged. Test gradients in your target browsers, as WebKit can render them differently in external sprites.
+
 > [!NOTE]
 > Development fetches the source SVG and displays it inline, so a brief flash may occur before loading. Production uses the sprite. Style the outer SVG; descendant CSS selectors cannot reach artwork inside an external sprite.
 

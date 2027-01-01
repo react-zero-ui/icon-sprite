@@ -2,6 +2,10 @@
 
 This log preserves reasons for decisions. Linked topic pages own current behavior.
 
+## 2026-12-31 — Own SVG symbol serialization
+
+The published CLI pulled in a pinned Cheerio tree through svgstore. Consumers installed its vulnerable transitive dependencies even when using only React. Custom SVGs already required separate handling to preserve nested viewports. A shared [symbol serializer](pages/build-system/sprite-output.md#serialization-and-failure-contract) keeps that policy local and preserves the packaged SVG format used by catalog checks.
+
 ## 2026-11-09: Select custom SVGs by static public URLs
 
 `CustomIcon` now uses a root-relative `src` under the application's `public/` tree. Source scanning selects only referenced SVGs, allowing nested asset paths without a custom-directory setting and keeping unused assets out of production. The browser and generator derive symbol IDs through one `customIconId(src)` contract. Dynamic and imported URLs remain outside build-time discovery. [Custom icons](pages/react/custom-icons.md) and [source scanning](pages/build-system/source-scanning.md) own the current contract.

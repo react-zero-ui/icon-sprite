@@ -1,12 +1,14 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
+import { serializeSymbol } from "../dist/build/serialize-symbol.js"
 
 const mapping = JSON.parse(readFileSync(new URL("../assets/catalog.json", import.meta.url), "utf8"))
 const assets = JSON.parse(
   readFileSync(new URL("../dist/icon-assets.json", import.meta.url), "utf8")
 )
 const rootPattern = /<svg\b([^>]*)>/
+const viewBoxPattern = /viewBox="[^"]+"/
 const rootAttributePattern = /([\w:-]+)="([^"]*)"/g
 const presentationAttributes = {
   fill: "fill",
@@ -15,6 +17,22 @@ const presentationAttributes = {
   strokeLinecap: "stroke-linecap",
   strokeLinejoin: "stroke-linejoin",
 }
+
+test("every packaged SVG becomes a symbol with its original viewport and inherited paint", () => {
+  for (const [source, markup] of Object.entries(assets)) {
+    const viewBox = markup.match(rootPattern)[1].match(viewBoxPattern)?.[0]
+    assert.ok(viewBox, source)
+    const symbol = serializeSymbol({ id: "probe", markup, presentation: "inherit", source })
+    const start = symbol.slice(0, symbol.indexOf(">"))
+    assert.ok(start.startsWith('<symbol id="probe"'), source)
+    assert.ok(start.includes(viewBox), source)
+    for (const name of Object.values(presentationAttributes)) {
+      assert.ok(start.includes(` ${name}="inherit"`), `${source}: ${name}`)
+    }
+    assert.ok(symbol.endsWith("</symbol>"), source)
+  }
+})
+
 test("every public icon renders the catalog's production symbol", async (t) => {
   const previousEnvironment = process.env.NODE_ENV
   t.after(() => {

@@ -13,6 +13,7 @@ const compareText = (left, right) => left.localeCompare(right)
 const builtInCheckSymbolPattern = /<symbol\b[^>]*id="check"[^>]*>/
 const symbolIdPattern = /<symbol\b[^>]*\bid="([^"]+)"/g
 const tablerCheckSymbolPattern = /<symbol\b[^>]*id="tabler-check"[^>]*>/
+const invalidSvgError = /Invalid SVG.*broken\.svg/
 const namespaceImportError = /Namespace icon imports/
 const nestedCustomSvgPattern =
   /<svg x="4" y="4" width="8" height="8" viewBox="0 0 10 10"><path fill="url\(#paint\)" d="M0 0h10v10z"\/><\/svg>/
@@ -268,6 +269,80 @@ test("custom serialization preserves nested SVG viewports and local definitions"
     .find((part) => part.includes(`id="${customIconId("/brand/nested.svg")}"`))
   assert.ok(nestedSymbol?.includes("<defs>"))
   assert.deepEqual(symbolIds(result.outputFile), [customIconId("/brand/nested.svg")])
+})
+
+test("custom SVG document wrappers stay outside the sprite and XML content survives", async (t) => {
+  const body =
+    '<!-- </svg> --><title>A &amp; B &#x1F680; &#10;</title><style><![CDATA[/* </svg> & &#0; */]]></style><path data-label="a > b"/>'
+  const root = createProject(t, {
+    "src/index.tsx":
+      'import { CustomIcon } from "@react-zero-ui/icon-sprite"; export const icons = <><CustomIcon src="/art.svg"/><CustomIcon src="/empty.svg"/></>;',
+    "public/art.svg": `\uFEFF<?xml version="1.0"?>
+      <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+      <!-- <svg id="decoy"/> -->
+      <svg width='24' height="24" id='original' viewBox = '0 0 24 24'
+        data-label='A > "B" &amp; C' xml:lang="en">${body}</svg><!-- end -->`,
+    "public/empty.svg": "<svg viewBox='0 0 1 1' />",
+  })
+  const result = await buildSpriteSheet(root)
+  const output = fs.readFileSync(result.outputFile, "utf8")
+  assert.ok(
+    output.startsWith(
+      '<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs/>'
+    )
+  )
+  assert.ok(
+    output.includes(
+      `<symbol viewBox="0 0 24 24" data-label="A &gt; &quot;B&quot; &amp; C" xml:lang="en" id="${customIconId("/art.svg")}">${body}</symbol>`
+    )
+  )
+  assert.ok(output.includes(`<symbol viewBox="0 0 1 1" id="${customIconId("/empty.svg")}"/>`))
+  for (const omitted of ["<?xml", "<!DOCTYPE", "decoy", "<!-- end -->"]) {
+    assert.ok(!output.includes(omitted), omitted)
+  }
+})
+
+test("legacy xlink references get a namespace when the custom root omits it", async (t) => {
+  const root = createProject(t, {
+    "src/index.tsx":
+      'import { CustomIcon } from "@react-zero-ui/icon-sprite"; export const icon = <CustomIcon src="/legacy.svg"/>;',
+    "public/legacy.svg":
+      '<svg><defs><path id="line" d="M0 0L4 4"/></defs><use xlink:href="#line"/></svg>',
+  })
+  const result = await buildSpriteSheet(root)
+  const output = fs.readFileSync(result.outputFile, "utf8")
+  assert.ok(output.includes('xmlns:xlink="http://www.w3.org/1999/xlink"'))
+  assert.ok(output.includes('<use xlink:href="#line"/>'))
+})
+
+test("malformed custom XML fails with the source and preserves the last sprite", async (t) => {
+  const cases = [
+    "<!-- <svg/> -->",
+    "<svg><g></svg>",
+    "<svg><path/>",
+    '<svg title="broken><path/></svg>',
+    "<svg/><svg/>",
+    "<svg><svg></svg>",
+    '<svg fill="red" fill="blue"/>',
+    '<svg><path d="M0 0" d="M1 1"/></svg>',
+    '<svg title="&#xD800;"/>',
+    "<svg><title>&#0;</title></svg>",
+    "<svg><title>&#x110000;</title></svg>",
+    "<svg><title>]]></title></svg>",
+    "<svg><title>\u0000</title></svg>",
+  ]
+  await Promise.all(
+    cases.map(async (markup) => {
+      const root = createProject(t, {
+        "src/index.tsx":
+          'import { CustomIcon } from "@react-zero-ui/icon-sprite"; export const icon = <CustomIcon src="/broken.svg"/>;',
+        "public/icons.svg": "previous sprite",
+        "public/broken.svg": markup,
+      })
+      await assert.rejects(buildSpriteSheet(root), invalidSvgError, markup)
+      assert.equal(fs.readFileSync(path.join(root, "public/icons.svg"), "utf8"), "previous sprite")
+    })
+  )
 })
 
 test("repeated and concurrent consumers stay isolated and rescan changed sources", async (t) => {
